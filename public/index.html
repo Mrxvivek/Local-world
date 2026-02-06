@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ghost 3822 | Ultimate Persistent</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --accent: #58a6ff; --text: #c9d1d9; --border: #30363d; --neon: #00ffc3; }
+        body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; margin: 0; padding-bottom: 80px; }
+        .stats-bar { background: #000; color: var(--neon); font-size: 11px; padding: 8px; text-align: center; border-bottom: 1px solid var(--border); font-family: monospace; }
+        header { background: var(--card); padding: 15px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
+        #global-ghost-name { background: #010409; border: 1px solid var(--accent); color: var(--accent); padding: 10px; border-radius: 8px; width: 100%; box-sizing: border-box; text-align: center; font-weight: bold; outline: none; }
+        .container { max-width: 600px; margin: auto; padding: 15px; }
+        .view { display: none; } .view.active { display: block; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 15px; margin-bottom: 15px; overflow: hidden; }
+        .post-img { max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0; display: block; border: 1px solid var(--border); box-sizing: border-box; }
+        .btn { padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: #21262d; color: var(--text); cursor: pointer; width: 100%; margin-top: 5px;}
+        .btn-primary { background: var(--accent); color: white; border: none; }
+        nav { position: fixed; bottom: 0; width: 100%; background: var(--card); display: flex; border-top: 1px solid var(--border); z-index: 100; }
+        nav button { flex: 1; padding: 15px; background: none; border: none; color: var(--text); font-weight: bold; }
+        nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
+        #chat-box { height: 50vh; overflow-y: auto; background: #010409; padding: 10px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; font-family: monospace; }
+    </style>
+</head>
+<body>
+    <div class="stats-bar" id="sys-stats">GHOST_OS // SECURE_LINK</div>
+    <header><input type="text" id="global-ghost-name" placeholder="SET GHOST_ID" onchange="setName()"></header>
+
+    <div class="container">
+        <div id="view-chat" class="view active">
+            <div id="chat-box"></div>
+            <input type="text" id="chat-input" style="width:100%; padding:10px; background:#010409; color:white; border:1px solid var(--border); border-radius:8px;" placeholder="Message LAN..." onkeydown="if(event.key==='Enter') sendChat()">
+        </div>
+
+        <div id="view-feed" class="view">
+            <div class="card">
+                <textarea id="post-input" placeholder="Broadcast a status..." style="width:100%; height:50px; background:none; color:white; border:none; outline:none; resize:none;"></textarea>
+                <input type="file" id="post-file" accept="image/*" style="display:none">
+                <button class="btn" onclick="document.getElementById('post-file').click()">📸 ATTACH MEDIA</button>
+                <button class="btn btn-primary" onclick="createPost()">POST TO TIMELINE</button>
+            </div>
+            <div id="feed-list"></div>
+        </div>
+
+        <div id="view-files" class="view">
+            <div class="card">
+                <label>Node Selection:</label>
+                <select id="target-select" style="width:100%; padding:8px; background:#010409; color:white; border:1px solid var(--border); margin-top:5px; border-radius:5px;"><option value="BROADCAST">BROADCAST (ALL)</option></select>
+                <input type="file" id="share-file" style="margin-top:15px; display:block;">
+                <button class="btn btn-primary" onclick="sendFile()">INITIATE 250MB TRANSFER</button>
+            </div>
+            <div id="file-list"></div>
+        </div>
+    </div>
+
+    <nav>
+        <button onclick="tab('chat')" id="btn-chat" class="active">CHAT</button>
+        <button onclick="tab('feed')" id="btn-feed">FEED</button>
+        <button onclick="tab('files')" id="btn-files">DATA</button>
+    </nav>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const gName = document.getElementById('global-ghost-name');
+
+        // Restore Ghost ID from LocalStorage
+        window.onload = () => {
+            if(localStorage.getItem('ghost-id')) {
+                gName.value = localStorage.getItem('ghost-id');
+                setName();
+            }
+        };
+
+        function setName() { 
+            localStorage.setItem('ghost-id', gName.value);
+            socket.emit('set-ghost-name', gName.value); 
+        }
+
+        function tab(t) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById('view-'+t).classList.add('active');
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-'+t).classList.add('active');
+        }
+
+        function sendChat() {
+            const el = document.getElementById('chat-input');
+            if(!el.value) return;
+            socket.emit('chat-msg', { author: gName.value || "Ghost", text: el.value });
+            el.value = "";
+        }
+        socket.on('chat-msg', m => {
+            const box = document.getElementById('chat-box');
+            box.innerHTML += `<div><b style="color:var(--accent)">${m.author}:</b> ${m.text}</div>`;
+            box.scrollTop = box.scrollHeight;
+        });
+        socket.on('load-chat', h => {
+            const box = document.getElementById('chat-box');
+            box.innerHTML = "";
+            h.forEach(m => { box.innerHTML += `<div><b style="color:var(--accent)">${m.author}:</b> ${m.text}</div>`; });
+            box.scrollTop = box.scrollHeight;
+        });
+
+        function createPost() {
+            const txt = document.getElementById('post-input').value;
+            const file = document.getElementById('post-file').files[0];
+            const author = gName.value || "Ghost";
+            if(file) {
+                const r = new FileReader();
+                r.onload = () => { socket.emit('new-post', { text: txt, img: r.result, author }); resetPost(); };
+                r.readAsDataURL(file);
+            } else if(txt) { socket.emit('new-post', { text: txt, img: null, author }); resetPost(); }
+        }
+        function resetPost() { document.getElementById('post-input').value = ""; document.getElementById('post-file').value = ""; }
+
+        socket.on('post-broadcast', p => renderPost(p));
+        socket.on('sync-feed', ps => { document.getElementById('feed-list').innerHTML = ""; ps.forEach(p => renderPost(p)); });
+        function renderPost(p) {
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.innerHTML = `<b>${p.author}</b> <small>${p.timestamp}</small><p>${p.text}</p>
+                ${p.img ? `<img src="${p.img}" class="post-img">` : ''}
+                <button class="btn" style="width:80px" onclick="socket.emit('react-post',{postId:${p.id},type:'like'})">👍 <span id="l-${p.id}">${p.reactions.like}</span></button>`;
+            document.getElementById('feed-list').prepend(div);
+        }
+        socket.on('update-reactions', d => { const el = document.getElementById(`l-${d.postId}`); if(el) el.innerText = d.reactions.like; });
+
+        function sendFile() {
+            const target = document.getElementById('target-select').value;
+            const fi = document.getElementById('share-file');
+            if(!fi.files[0]) return;
+            const r = new FileReader();
+            r.onload = () => {
+                socket.emit('send-targeted-file', {
+                    targetId: target, sender: gName.value || "Ghost",
+                    file: { name: fi.files[0].name, data: r.result, type: fi.files[0].type }
+                });
+                fi.value = "";
+            };
+            r.readAsArrayBuffer(fi.files[0]);
+        }
+        socket.on('file-received', f => {
+            const u = URL.createObjectURL(new Blob([f.data], { type: f.type }));
+            const div = document.createElement('div');
+            div.className = 'card';
+            div.innerHTML = `<b>${f.isPrivate ? '🔒 PRIVATE' : '📦 PUBLIC'}: ${f.name}</b><br><a href="${u}" download="${f.name}" class="btn btn-primary" style="display:block; text-align:center; text-decoration:none; margin-top:10px;">DOWNLOAD</a>`;
+            document.getElementById('file-list').prepend(div);
+        });
+
+        socket.on('online-ghosts', list => {
+            const sel = document.getElementById('target-select');
+            sel.innerHTML = '<option value="BROADCAST">BROADCAST (ALL)</option>';
+            list.forEach(u => { if(u.id !== socket.id) sel.innerHTML += `<option value="${u.id}">${u.name} [${u.id.substring(0,4)}]</option>`; });
+        });
+
+        socket.on('server-stats', s => {
+            document.getElementById('sys-stats').innerText = `MEM: ${s.memUsed}/${s.memTotal}GB // NODES: ${s.clients}`;
+        });
+    </script>
+</body>
+</html>
